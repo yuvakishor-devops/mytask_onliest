@@ -1,13 +1,11 @@
 # VPC Setup
 
 ## Objective
-
 To create a secure network with public and private subnets for application deployment.
 
 ---
 
 ## Configuration
-
 ### VPC
 * Name: devops-vpc
 * CIDR: 10.0.0.0/16
@@ -37,96 +35,77 @@ To create a secure network with public and private subnets for application deplo
 ---
 
 ## Outcome
-
 * Public subnets have internet access
 * Private subnets are secure with outbound internet via NAT
 * Network ready for EKS and VPN setup
 
 ---
 ---
-# Tools Installation (Windows)
 
-## AWS CLI Installation
-
-### Tool
-
-AWS CLI (Amazon Command Line Interface)
-
+# Tools Installation (Windows-Terminal)
+* aws cli, kubectl, eksctl
+  
+### AWS CLI (Amazon Command Line Interface)
 ### Installation Method
-
 * Downloaded official MSI installer from AWS
-
-### Steps
-
-1. Downloaded AWS CLI v2 installer
-2. Installed using default settings
-3. Restarted PowerShell
-
+* Restarted PowerShell
 ### Verification
-
 * aws --version
+* aws configure (provide accesskey and secretkey)
+* aws sts get-caller-identity
+---
 
-### Outcome
+### EKS Setup (AWS)
+Created an EKS cluster in private subnets.
 
-* AWS CLI installed and used to configure credentials
+---
+## Prerequisites
+* VPC with public & private subnets
+* NAT Gateway configured
+* IAM user with access keys
+---
+## Install kubectl
+curl.exe -LO https://dl.k8s.io/release/v1.29.0/bin/windows/amd64/kubectl.exe
+move kubectl.exe C:\Windows\System32
+kubectl version --client
+
+---
+## Install eksctl
+curl.exe -LO https://github.com/eksctl-io/eksctl/releases/latest/download/eksctl_Windows_amd64.zip
+Expand-Archive eksctl_Windows_amd64.zip
+move eksctl.exe C:\Windows\System32
+eksctl version
 
 ---
 
-## kubectl Installation
-
-### Tool
-
-kubectl (Kubernetes CLI)
-
-### Installation Method
-
-* Referred to official Kubernetes documentation
-* Downloaded Windows binary
-
-### Commands Used
-
-* curl.exe -LO https://dl.k8s.io/release/v1.29.0/bin/windows/amd64/kubectl.exe
-* kubectl.exe version --client
-* move kubectl.exe C:\Windows\System32\
-
-### Outcome
-
-* kubectl installed and accessible globally
+## Create Cluster
+eksctl create cluster 
+--name devops-cluster 
+--region ap-southeast-1 
+--vpc-private-subnets <subnet-ids> 
+--nodegroup-name devops-nodes 
+--node-type t3.medium 
+--nodes 1 
+--managed
 
 ---
 
-## eksctl Installation
-
-### Tool
-
-eksctl (EKS cluster management tool)
-
-### Installation Method
-
-* Referred to official eksctl GitHub releases
-* Downloaded Windows binary
-
-### Commands Used
-
-* curl.exe -LO https://github.com/eksctl-io/eksctl/releases/latest/download/eksctl_Windows_amd64.zip
-* Expand-Archive eksctl_Windows_amd64.zip
-* move eksctl.exe C:\Windows\System32\
-
-### Outcome
-
-* eksctl installed and ready for cluster creation
+## Verify
+eksctl get cluster
+kubectl get nodes
 
 ---
 
-## Resolution
+## Outcome
 
-* Switched to Windows-compatible binaries
-* Ran PowerShell as Administrator to move files
+* EKS cluster created successfully
+* Nodes running in private subnets
 
 ---
+---
 
-## Final Outcome
 
-* All required tools (AWS CLI, kubectl, eksctl) successfully installed
-* Verified using version commands
-* Environment ready for EKS cluster creation
+
+
+
+
