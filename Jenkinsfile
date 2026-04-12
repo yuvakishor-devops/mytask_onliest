@@ -29,7 +29,7 @@ stages {
         }
     }
 
-    stage('Configure AWS') {
+    stage('Configure AWS (for ECR)') {
         steps {
             withCredentials([[$class: 'AmazonWebServicesCredentialsBinding',
             credentialsId: 'aws-creds']]) {
@@ -64,18 +64,18 @@ stages {
     stage('Build, Tag & Push Image') {
         steps {
             sh """
-            # Build Docker image
+            # Build image
             docker build -t ${SERVICE_NAME}:${IMAGE_TAG} .
 
-            # Tag images for ECR
+            # Tag images
             docker tag ${SERVICE_NAME}:${IMAGE_TAG} ${IMAGE_URI}
             docker tag ${SERVICE_NAME}:${IMAGE_TAG} ${LATEST_IMAGE}
 
-            # Push to ECR
+            # Push images to ECR
             docker push ${IMAGE_URI}
             docker push ${LATEST_IMAGE}
 
-            # Clean local images (to avoid disk issues)
+            # Cleanup local images
             docker rmi ${SERVICE_NAME}:${IMAGE_TAG} ${IMAGE_URI} ${LATEST_IMAGE} || true
             """
         }
@@ -83,21 +83,21 @@ stages {
 
     stage('Deploy to EKS') {
         steps {
-            withCredentials([[$class: 'AmazonWebServicesCredentialsBinding',
-            credentialsId: 'aws-creds']]) {
+            sh """
+            # Use EC2 IAM role (NOT Jenkins credentials)
+            aws eks update-kubeconfig --region ${AWS_REGION} --name devops-cluster
 
-                sh """
-               	aws eks update-kubeconfig --region ${AWS_REGION} --name devops-cluster
+            # Apply manifests
+            kubectl apply -f k8s/deployment.yaml
+            kubectl apply -f k8s/service.yaml
 
-		kubectl apply -f k8s/deployment.yaml --validate=false
-		kubectl apply -f k8s/service.yaml --validate=false
+            # Update image dynamically
+            kubectl set image deployment/aahar-deployment \
+            aahar-container=${IMAGE_URI} --record
 
-		kubectl set image deployment/aahar-deployment \
-		aahar-container=${IMAGE_URI} --record
-
-		kubectl rollout status deployment/aahar-deployment
-		 """
-            }
+            # Wait for rollout
+            kubectl rollout status deployment/aahar-deployment
+            """
         }
     }
 }
