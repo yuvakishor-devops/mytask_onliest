@@ -1,111 +1,191 @@
-# VPC Setup
+# DevOps Infrastructure Setup (AWS) – VPC + EKS (Private Cluster)
 
-## Objective
-To create a secure network with public and private subnets for application deployment.
+## Overview
+This document describes the setup of a secure and scalable AWS infrastructure using:
+
+* Custom VPC (public + private subnets)
+* NAT Gateway for private subnet internet access
+* EKS Cluster with worker nodes in private subnets
+* Bastion/VPN EC2 in public subnet
 
 ---
 
-## Configuration
-### VPC
-* Name: devops-vpc
-* CIDR: 10.0.0.0/16
+# Step 1: VPC Setup
 
-### Subnets
-* Public:
-  * 10.0.1.0/24 (ap-southeast-1a)
-  * 10.0.2.0/24 (ap-southeast-1b)
-  * Public IP enabled
-    
-* Private:
-  * 10.0.3.0/24 (ap-southeast-1a)
-  * 10.0.4.0/24 (ap-southeast-1b)
-  * No public IP
+## VPC Configuration
+* **Name:** devops-vpc
+* **CIDR:** 10.0.0.0/16
 
-### Internet Gateway
+---
+
+## Subnets
+
+### Public Subnets
+* 10.0.1.0/24 (ap-southeast-1a)
+* 10.0.2.0/24 (ap-southeast-1b)
+* Auto-assign public IP: Enabled
+
+### Private Subnets
+* 10.0.3.0/24 (ap-southeast-1a)
+* 10.0.4.0/24 (ap-southeast-1b)
+* No public IP
+
+---
+
+## Internet Gateway
 * Attached to VPC
+* Used for public internet access
 
-### Route Tables
-* Public:
-  * 0.0.0.0/0 → IGW
-* Private:
-  * 0.0.0.0/0 → NAT Gateway
+---
 
-### NAT Gateway
+## NAT Gateway
 * Created in public subnet
----
-
-## Outcome
-* Public subnets have internet access
-* Private subnets are secure with outbound internet via NAT
-* Network ready for EKS and VPN setup
+* Allows private subnet outbound internet access
 
 ---
----
 
-# Tools Installation (Windows-Terminal)
-* aws cli, kubectl, eksctl
-  
-### AWS CLI (Amazon Command Line Interface)
-### Installation Method
-* Downloaded official MSI installer from AWS
-* Restarted PowerShell
-### Verification
-* aws --version
-* aws configure (provide accesskey and secretkey)
-* aws sts get-caller-identity
----
+## Route Tables
 
-### EKS Setup (AWS)
-Created an EKS cluster in private subnets.
+### Public Route Table
+* 0.0.0.0/0 → Internet Gateway
+
+### Private Route Table
+* 0.0.0.0/0 → NAT Gateway
 
 ---
-## Prerequisites
-* VPC with public & private subnets
-* NAT Gateway configured
-* IAM user with access keys
+
+# Step 2: Security Groups
+## VPN/Bastion EC2 Security Group
+
+* SSH (22) → Your IP
+* UDP (1194) → 0.0.0.0/0 (OpenVPN)
+
 ---
-## Install kubectl
-curl.exe -LO https://dl.k8s.io/release/v1.29.0/bin/windows/amd64/kubectl.exe
-move kubectl.exe C:\Windows\System32
+
+# 🖥️ Step 3: EC2 (Bastion + VPN Server)
+
+* Launched in **Public Subnet**
+* Instance type: c7i-flex.large
+* IAM Role: AdministratorAccess
+
+### Purpose:
+* VPN Server (OpenVPN)
+* Bastion Host
+* EKS management (eksctl, kubectl)
+
+---
+
+# 🛠️ Step 4: Install Tools on EC2
+```bash
+sudo yum update -y
+sudo yum install -y aws-cli
+
+# Install kubectl
+curl -o kubectl https://s3.us-west-2.amazonaws.com/amazon-eks/1.29.0/2024-01-04/bin/linux/amd64/kubectl
+chmod +x kubectl
+sudo mv kubectl /usr/local/bin/
+
+# Install eksctl
+curl --silent --location "https://github.com/eksctl-io/eksctl/releases/latest/download/eksctl_Linux_amd64.tar.gz" | tar xz
+sudo mv eksctl /usr/local/bin/
+
+# Verify
 kubectl version --client
-
----
-## Install eksctl
-curl.exe -LO https://github.com/eksctl-io/eksctl/releases/latest/download/eksctl_Windows_amd64.zip
-Expand-Archive eksctl_Windows_amd64.zip
-move eksctl.exe C:\Windows\System32
 eksctl version
+```
 
 ---
 
-## Create Cluster
-eksctl create cluster 
---name devops-cluster 
---region ap-southeast-1 
---vpc-private-subnets <subnet-ids> 
---nodegroup-name devops-nodes 
---node-type t3.medium 
---nodes 1 
---managed
+# Step 5: Subnet Tagging (Required for EKS)
+## Public Subnets
+```
+kubernetes.io/role/elb = 1
+```
+
+## Private Subnets
+```
+kubernetes.io/role/internal-elb = 1
+```
+
+## All Subnets
+```
+kubernetes.io/cluster/devops-cluster = shared
+```
 
 ---
 
-## Verify
-eksctl get cluster
-kubectl get nodes
+# Step 6: EKS Cluster Creation
+
+## Command Used
+
+```bash
+eksctl create cluster \
+--name devops-cluster \
+--region ap-southeast-1 \
+--vpc-private-subnets=subnet-PRIVATE1,subnet-PRIVATE2 \
+--vpc-public-subnets=subnet-PUBLIC1,subnet-PUBLIC2 \
+--nodegroup-name devops-nodes \
+--node-type t3.large \
+--nodes 2 \
+--managed \
+--node-private-networking
+```
 
 ---
 
-## Outcome
+## Key Configurations
 
-* EKS cluster created successfully
-* Nodes running in private subnets
+* Worker nodes deployed in **private subnets**
+* No public IP assigned to nodes
+* NAT Gateway used for outbound connectivity
+* Multi-AZ deployment for high availability
 
 ---
+
+# Step 7: Verification
+
+```bash
+eksctl get cluster --region ap-southeast-1
+kubectl get nodes -o wide
+```
+
+### Expected Output:
+* Nodes in **Ready** state
+* Only **private IPs** visible
+
 ---
 
+# Architecture Summary
 
+## Public Subnet
+* NAT Gateway
+* EC2 (VPN + Bastion)
 
+## Private Subnet
+* EKS Worker Nodes
+* Kubernetes Pods
 
+---
 
+# Traffic Flow
 
+## Public Access (Next Step)
+```
+User → ALB → EKS Pods (Private)
+```
+
+## Private Access (VPN)
+```
+User → VPN → Private Subnet → EKS
+```
+
+---
+
+# Outcome
+
+* Secure VPC with isolated private workloads
+* EKS cluster with private node groups
+* Controlled access via VPN
+* Foundation ready for ALB, CI/CD, and multi-cloud integration
+
+---
