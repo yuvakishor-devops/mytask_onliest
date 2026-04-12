@@ -1,7 +1,6 @@
 pipeline {
 agent any
 
-```
 environment {
     SERVICE_NAME = "aahar"
     AWS_REGION = "ap-southeast-1"
@@ -51,20 +50,24 @@ stages {
 
     stage('Login to ECR') {
         steps {
-            sh """
-            aws ecr get-login-password --region ${AWS_REGION} | \
-            docker login --username AWS --password-stdin ${ECR_REGISTRY}
-            """
+            withCredentials([[$class: 'AmazonWebServicesCredentialsBinding',
+            credentialsId: 'aws-creds']]) {
+
+                sh """
+                aws ecr get-login-password --region ${AWS_REGION} | \
+                docker login --username AWS --password-stdin ${ECR_REGISTRY}
+                """
+            }
         }
     }
 
-    stage('Build, Push & Clean Local Image') {
+    stage('Build, Tag & Push Image') {
         steps {
             sh """
-            # Build image
+            # Build Docker image
             docker build -t ${SERVICE_NAME}:${IMAGE_TAG} .
 
-            # Tag images
+            # Tag images for ECR
             docker tag ${SERVICE_NAME}:${IMAGE_TAG} ${IMAGE_URI}
             docker tag ${SERVICE_NAME}:${IMAGE_TAG} ${LATEST_IMAGE}
 
@@ -72,7 +75,7 @@ stages {
             docker push ${IMAGE_URI}
             docker push ${LATEST_IMAGE}
 
-            # Clean local images (important)
+            # Clean local images (to avoid disk issues)
             docker rmi ${SERVICE_NAME}:${IMAGE_TAG} ${IMAGE_URI} ${LATEST_IMAGE} || true
             """
         }
@@ -80,21 +83,26 @@ stages {
 
     stage('Deploy to EKS') {
         steps {
-            sh """
-            aws eks update-kubeconfig --region ${AWS_REGION} --name devops-cluster
+            withCredentials([[$class: 'AmazonWebServicesCredentialsBinding',
+            credentialsId: 'aws-creds']]) {
 
-            kubectl apply -f k8s/deployment.yaml
-            kubectl apply -f k8s/service.yaml
+                sh """
+                aws eks update-kubeconfig --region ${AWS_REGION} --name devops-cluster
 
-            kubectl set image deployment/aahar-deployment \
-            aahar-container=${IMAGE_URI} --record
+                # Apply manifests (idempotent)
+                kubectl apply -f k8s/deployment.yaml
+                kubectl apply -f k8s/service.yaml
 
-            kubectl rollout status deployment/aahar-deployment
-            """
+                # Update image dynamically (no file modification)
+                kubectl set image deployment/aahar-deployment \
+                aahar-container=${IMAGE_URI} --record
+
+                # Wait for rollout
+                kubectl rollout status deployment/aahar-deployment
+                """
+            }
         }
     }
 }
-```
 
 }
-
