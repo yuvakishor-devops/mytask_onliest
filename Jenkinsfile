@@ -87,19 +87,16 @@ stages {
             credentialsId: 'aws-creds']]) {
 
                 sh """
-                aws eks update-kubeconfig --region ${AWS_REGION} --name devops-cluster
+               	aws eks update-kubeconfig --region ${AWS_REGION} --name devops-cluster
 
-                # Apply manifests (idempotent)
-                kubectl apply -f k8s/deployment.yaml
-                kubectl apply -f k8s/service.yaml
+		kubectl apply -f k8s/deployment.yaml --validate=false
+		kubectl apply -f k8s/service.yaml --validate=false
 
-                # Update image dynamically (no file modification)
-                kubectl set image deployment/aahar-deployment \
-                aahar-container=${IMAGE_URI} --record
+		kubectl set image deployment/aahar-deployment \
+		aahar-container=${IMAGE_URI} --record
 
-                # Wait for rollout
-                kubectl rollout status deployment/aahar-deployment
-                """
+		kubectl rollout status deployment/aahar-deployment
+		 """
             }
         }
     }
