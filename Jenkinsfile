@@ -90,6 +90,7 @@ stages {
             # Apply manifests
             kubectl apply -f k8s/deployment.yaml
             kubectl apply -f k8s/service.yaml
+            kubectl apply -f k8s/ingress.yaml
 
             # Update image dynamically
             kubectl set image deployment/aahar-deployment \
